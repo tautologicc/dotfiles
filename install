@@ -1,0 +1,14 @@
+#!/bin/sh -eu
+
+link() { ln -sfn "$PWD/$*" "$HOME/$*"; }
+
+link .Brewfile
+link .config/direnv
+link .config/dprint
+link .config/gh
+link .config/gram
+link .direnvrc
+link .gitconfig
+link .pi
+link .ssh
+link .zshrc

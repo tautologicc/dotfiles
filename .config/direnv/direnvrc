@@ -1,0 +1,6 @@
+strict_env
+
+use homebrew
+use ssh_agent
+use git_signing
+use jj_signing

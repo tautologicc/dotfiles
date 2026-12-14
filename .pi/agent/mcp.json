@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "context7": {
+      "url": "https://mcp.context7.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CONTEXT7_MCP_KEY}"
+      }
+    },
+    "kagi": {
+      "url": "https://mcp.kagi.com/mcp",
+      "headers": {
+        "Authorization": "Bearer ${KAGI_MCP_KEY}"
+      }
+    },
+    "safari": {
+      "command": "/usr/bin/safaridriver",
+      "args": ["--mcp"]
+    }
+  }
+}

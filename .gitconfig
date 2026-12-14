@@ -1,0 +1,6 @@
+[user]
+	name = F. Emerson
+	email = t@utologi.cc
+	signingkey = ~/.ssh/id_mldsa44_ed25519.pub
+[log]
+	showSignature = true

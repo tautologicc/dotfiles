@@ -1,0 +1,13 @@
+brew "dprint"
+brew "fd"
+brew "gh"
+brew "openssh"
+brew "pi-coding-agent"
+brew "ripgrep"
+brew "tree"
+
+cask "claude"
+cask "crossover"
+cask "discord"
+cask "gram"
+cask "mp3tag"

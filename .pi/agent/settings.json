@@ -1,0 +1,74 @@
+{
+  "lastChangelogVersion": "1.10.0",
+  "defaultProvider": "anthropic",
+  "defaultModel": "claude-opus-5-5",
+  "enableInstallTelemetry": false,
+  "showHardwareCursor": true,
+  "terminal": {
+    "showTerminalProgress": true
+  },
+  "steeringMode": "all",
+  "hideThinkingBlock": true,
+  "collapseChangelog": true,
+  "theme": "system/system",
+  "fullscreenWheelScrollLines": "auto",
+  "tuiMode": "regular",
+  "markdown": {
+    "mermaid": "streaming"
+  },
+  "modelThinkingLevels": {
+    "deepseek/deepseek-flash": "max"
+  },
+  "followUpMode": "all",
+  "treeFilterMode": "default",
+  "enabledModels": [
+    "anthropic/claude-fable-5",
+    "anthropic/claude-fable-5-1",
+    "anthropic/claude-fable-5-2",
+    "anthropic/claude-haiku-5-5",
+    "anthropic/claude-opus-5",
+    "anthropic/claude-opus-5-5",
+    "anthropic/claude-sonnet-5",
+    "anthropic/claude-sonnet-5-5",
+    "opencode-go/claude-haiku-5-5",
+    "opencode-go/deepseek-v4.1-flash",
+    "opencode-go/gemini-4-argon",
+    "opencode-go/glm-5.3",
+    "opencode-go/glm-5.3-flash",
+    "opencode-go/gpt-5.6-luna",
+    "opencode-go/gpt-6-luna",
+    "opencode-go/grok-4.7",
+    "opencode-go/hy3",
+    "opencode-go/hy4",
+    "opencode-go/hy4-flash-free",
+    "opencode-go/hy4-preview",
+    "opencode-go/iceman-contributor-free",
+    "opencode-go/kimi-k2.7-code",
+    "opencode-go/kimi-k3",
+    "opencode-go/kimi-k3.1-pro",
+    "opencode-go/longcat-2.0",
+    "opencode-go/longcat-2.5-free",
+    "opencode-go/mimo-v2.5",
+    "opencode-go/mimo-v2.5-pro",
+    "opencode-go/mimo-v2.6-flash",
+    "opencode-go/mimo-v2.6-pro",
+    "opencode-go/minimax-m3",
+    "opencode-go/minimax-m3.1-flash",
+    "opencode-go/muse-spark-1.2-contributor",
+    "opencode-go/muse-spark-1.3-contributor",
+    "opencode-go/qwen3.7-plus",
+    "opencode-go/qwen3.8-flash",
+    "opencode-go/qwen3.8-max",
+    "opencode-go/qwen4-max",
+    "opencode-go/step-5-preview"
+  ],
+  "packages": [
+    "npm:@opencode/console"
+  ],
+  "notices": {
+    "cacheMisses": true,
+    "cacheWarming": true,
+    "compactionCosts": true,
+    "reasoningDrops": true
+  }
+}
