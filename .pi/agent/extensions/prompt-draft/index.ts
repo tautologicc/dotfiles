@@ -23,23 +23,12 @@
  * remain.
  */
 
+import { type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
 import { strict as assert } from "node:assert";
 import { randomBytes } from "node:crypto";
-import {
-  access,
-  mkdir,
-  open,
-  readdir,
-  readFile,
-  rename,
-  unlink,
-} from "node:fs/promises";
+import { access, mkdir, open, readdir, readFile, rename, unlink } from "node:fs/promises";
 import { createConnection, createServer, type Server } from "node:net";
 import { dirname, join } from "node:path";
-import {
-  type ExtensionAPI,
-  getAgentDir,
-} from "@earendil-works/pi-coding-agent";
 import { type Static, Type } from "typebox";
 import { Compile } from "typebox/compile";
 
@@ -74,6 +63,7 @@ const DraftSchema = Type.Object({
   savedAtMs: Type.Number({ minimum: 0 }),
 });
 
+/** A draft, as a draft file holds it. */
 type Draft = Static<typeof DraftSchema>;
 
 /**
@@ -161,7 +151,7 @@ const OWNER_SOCKET_SUFFIX = ".sock";
 const OWNER_ID_BYTES = 8;
 
 /** An owner ID, as `OWNER_ID_BYTES` random bytes in lowercase hex. */
-const OWNER_ID_PATTERN = new RegExp(`^[0-9a-f]{${OWNER_ID_BYTES * 2}}$`);
+const OWNER_ID_PATTERN = new RegExp(`^[0-9a-f]{${OWNER_ID_BYTES * 2 /* hex digits per byte */}}$`);
 
 /**
  * Longest socket path, in bytes, that the system can hold: 107 on
@@ -196,14 +186,20 @@ const OWNER_IDS_MAX = 1 << 8;
  */
 const OWNER_TIMEOUT_MS = 100;
 
+/**
+ * The system's code for `error`, such as `ENOENT`, or `undefined` when
+ * it has none.
+ */
 function errorCode(error: unknown): string | undefined {
   return (error as NodeJS.ErrnoException | undefined)?.code;
 }
 
+/** The text that tells the user what `error` is. */
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
 
+/** A new owner ID, picked at random. */
 function newOwnerId(): string {
   const ownerId = randomBytes(OWNER_ID_BYTES).toString("hex");
   assert(OWNER_ID_PATTERN.test(ownerId));
@@ -250,31 +246,33 @@ function fitsSocketPath(address: string): boolean {
 
 /** Whether a process listens on `address`. */
 function isSomeoneListening(address: string): Promise<boolean> {
-  if (!fitsSocketPath(address)) {
+  if (fitsSocketPath(address)) {
+    return new Promise((resolve) => {
+      const socket = createConnection(address);
+      let done = false;
+      const finish = (listening: boolean) => {
+        if (!done) {
+          done = true;
+          clearTimeout(timer);
+          socket.destroy();
+          resolve(listening);
+        }
+      };
+      const timer = setTimeout(() => finish(true), OWNER_TIMEOUT_MS);
+      socket.once("connect", () => finish(true));
+      socket.once("error", (error) => {
+        // No socket, or one that no process listens on, means no owner.
+        // Any other error, such as a denied permission, is taken to mean
+        // an owner, for the same reason as a timeout.
+        const code = errorCode(error);
+        finish(code !== "ENOENT" && code !== "ECONNREFUSED");
+      });
+    });
+  } else {
     // `listen` refuses a path that does not fit, so no owner listens on
     // it, and connecting to the cut path could reach another socket.
     return Promise.resolve(false);
   }
-  return new Promise((resolve) => {
-    const socket = createConnection(address);
-    let done = false;
-    const finish = (listening: boolean) => {
-      if (done) return;
-      done = true;
-      clearTimeout(timer);
-      socket.destroy();
-      resolve(listening);
-    };
-    const timer = setTimeout(() => finish(true), OWNER_TIMEOUT_MS);
-    socket.once("connect", () => finish(true));
-    socket.once("error", (error) => {
-      // No socket, or one that no process listens on, means no owner.
-      // Any other error, such as a denied permission, is taken to mean
-      // an owner, for the same reason as a timeout.
-      const code = errorCode(error);
-      finish(code !== "ENOENT" && code !== "ECONNREFUSED");
-    });
-  });
 }
 
 /**
@@ -282,32 +280,37 @@ function isSomeoneListening(address: string): Promise<boolean> {
  * else is done.
  */
 async function listen(address: string): Promise<Server> {
-  if (!fitsSocketPath(address)) {
+  if (fitsSocketPath(address)) {
+    const server = createServer((socket) => socket.destroy());
+    await new Promise<void>((resolve, reject) => {
+      server.once("error", reject);
+      server.listen(address, () => {
+        server.off("error", reject);
+        resolve();
+      });
+    });
+    server.unref();
+    if (process.platform === "win32") {
+      // A named pipe is not a file, so there is nothing to look for.
+    } else {
+      // Node reports the path it was given, even when it cut it, so only
+      // the file shows that `SOCKET_PATH_BYTES_MAX` kept the path whole.
+      assert(await fileExists(address));
+    }
+    return server;
+  } else {
     throw new Error(
-      `socket path is ${Buffer.byteLength(address, "utf8")} bytes, ` +
-        `longer than the ${SOCKET_PATH_BYTES_MAX} the system allows: ` +
-        address,
+      `socket path is ${Buffer.byteLength(address, "utf8")} bytes, `
+        + `longer than the ${SOCKET_PATH_BYTES_MAX} the system allows: `
+        + address,
     );
   }
-  const server = createServer((socket) => socket.destroy());
-  await new Promise<void>((resolve, reject) => {
-    server.once("error", reject);
-    server.listen(address, () => {
-      server.off("error", reject);
-      resolve();
-    });
-  });
-  server.unref();
-  if (process.platform === "win32") {
-    // A named pipe is not a file, so there is nothing to look for.
-  } else {
-    // Node reports the path it was given, even when it cut it, so only
-    // the file shows that `SOCKET_PATH_BYTES_MAX` kept the path whole.
-    assert(await fileExists(address));
-  }
-  return server;
 }
 
+/**
+ * Stops `server` listening, which makes its owner's draft free, and
+ * deletes its socket file, if it has one.
+ */
 async function closeServer(server: Server): Promise<void> {
   const address = server.address();
   assert(typeof address === "string");
@@ -320,22 +323,40 @@ async function closeServer(server: Server): Promise<void> {
   }
 }
 
+/** Whether a file exists at `path`. */
 async function fileExists(path: string): Promise<boolean> {
   try {
     await access(path);
     return true;
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return false;
-    throw error;
+    if (errorCode(error) !== "ENOENT") {
+      throw error;
+    }
+    return false;
   }
 }
 
+/** Reads the file at `path` as UTF-8, or returns `null` if it is absent. */
+async function readIfExists(path: string): Promise<string | null> {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (errorCode(error) !== "ENOENT") {
+      throw error;
+    }
+    return null;
+  }
+}
+
+/** Deletes the file at `path`, when there is one. */
 async function deleteIfExists(path: string): Promise<void> {
   try {
     await unlink(path);
   } catch (error) {
-    if (errorCode(error) === "ENOENT") return;
-    throw error;
+    if (errorCode(error) !== "ENOENT") {
+      throw error;
+    }
+    return;
   }
 }
 
@@ -345,19 +366,25 @@ async function deleteIfExists(path: string): Promise<void> {
  * cut short has another suffix, so it names no draft.
  */
 function ownerIdIn(name: string, suffix: string): string | null {
-  if (!name.endsWith(suffix)) return null;
+  if (!name.endsWith(suffix)) {
+    return null;
+  }
   const ownerId = name.slice(0, -suffix.length);
-  return OWNER_ID_PATTERN.test(ownerId) ? ownerId : null;
+  if (!OWNER_ID_PATTERN.test(ownerId)) {
+    return null;
+  }
+  return ownerId;
 }
 
 /** The owner IDs of the drafts and sockets in the drafts' directory. */
 async function ownerIdsOnDisk(): Promise<string[]> {
   const ownerIds = new Set<string>();
   for (const name of await readdir(draftDir())) {
-    const ownerId =
-      ownerIdIn(name, DRAFT_FILE_SUFFIX) ??
-      ownerIdIn(name, OWNER_SOCKET_SUFFIX);
-    if (ownerId !== null) ownerIds.add(ownerId);
+    const ownerId = ownerIdIn(name, DRAFT_FILE_SUFFIX)
+      ?? ownerIdIn(name, OWNER_SOCKET_SUFFIX);
+    if (ownerId !== null) {
+      ownerIds.add(ownerId);
+    }
   }
   return [...ownerIds].slice(0, OWNER_IDS_MAX);
 }
@@ -368,20 +395,16 @@ async function ownerIdsOnDisk(): Promise<string[]> {
  * it may belong to a later version of this extension.
  */
 async function readDraft(path: string): Promise<Draft | null> {
-  let content: string;
-  try {
-    content = await readFile(path, "utf8");
-  } catch (error) {
-    if (errorCode(error) === "ENOENT") return null;
-    throw error;
+  const content = await readIfExists(path);
+  if (content !== null) {
+    try {
+      const value = JSON.parse(content);
+      if (DraftValidator.Check(value)) {
+        return value;
+      }
+    } catch {}
   }
-  let value: unknown;
-  try {
-    value = JSON.parse(content);
-  } catch {
-    return null;
-  }
-  return DraftValidator.Check(value) ? value : null;
+  return null;
 }
 
 /**
@@ -393,12 +416,10 @@ async function readDraft(path: string): Promise<Draft | null> {
 async function freeDrafts(ownOwnerId: string): Promise<FreeDraft[]> {
   const ownerIds = (await ownerIdsOnDisk()).filter((id) => id !== ownOwnerId);
   // Asking every owner at once bounds the wait by a single timeout.
-  const running = await Promise.all(
-    ownerIds.map((ownerId) => isSomeoneListening(ownerAddress(ownerId))),
-  );
-  const drafts: FreeDraft[] = [];
-  for (const [index, ownerId] of ownerIds.entries()) {
-    if (running[index]) continue;
+  const drafts = (await Promise.all(ownerIds.map(async (ownerId) => {
+    if (await isSomeoneListening(ownerAddress(ownerId))) {
+      return [];
+    }
     if (process.platform === "win32") {
       // A named pipe is not a file, so a dead owner leaves none behind.
     } else {
@@ -406,8 +427,11 @@ async function freeDrafts(ownOwnerId: string): Promise<FreeDraft[]> {
     }
     const path = draftPath(ownerId);
     const draft = await readDraft(path);
-    if (draft !== null) drafts.push({ path, draft });
-  }
+    if (draft === null) {
+      return [];
+    }
+    return [{ path, draft }];
+  }))).flatMap((drafts) => drafts);
   assert(drafts.length <= OWNER_IDS_MAX);
   assert(!drafts.some((free) => free.path === draftPath(ownOwnerId)));
   return drafts;
@@ -535,9 +559,10 @@ class DraftKeeper {
     this.timer = setTimeout(() => {
       // Closing clears the timer before anything else can run.
       assert(!this.isClosed);
-      if (!this.isSavePending) return;
-      this.isSavePending = false;
-      void this.save();
+      if (this.isSavePending) {
+        this.isSavePending = false;
+        void this.save();
+      }
     }, SAVE_DELAY_MS);
   }
 
@@ -563,8 +588,8 @@ class DraftKeeper {
       server = await listen(ownerAddress(ownerId));
     } catch (error) {
       notify(
-        `other pi processes cannot see that this draft is in use: ` +
-          errorMessage(error),
+        `other pi processes cannot see that this draft is in use: `
+          + errorMessage(error),
         "warning",
       );
     }
@@ -575,9 +600,10 @@ class DraftKeeper {
   scheduleSave(): void {
     // Keys can still arrive while pi shuts this copy down, before it
     // removes the handler that calls this.
-    if (this.isClosed) return;
-    this.isSavePending = true;
-    this.timer.refresh();
+    if (!this.isClosed) {
+      this.isSavePending = true;
+      this.timer.refresh();
+    }
   }
 
   /**
@@ -591,8 +617,7 @@ class DraftKeeper {
    */
   async restore(isStartup: boolean): Promise<DraftsLeft> {
     const drafts = await freeDrafts(this.ownerId);
-    const isOwn = (free: FreeDraft) =>
-      this.session.id !== null && free.draft.sessionId === this.session.id;
+    const isOwn = (free: FreeDraft) => this.session.id !== null && free.draft.sessionId === this.session.id;
     const ownTaking = await this.takeNewest(drafts.filter(isOwn));
     if (!isStartup) {
       return { hereCount: ownTaking.remainingCount, elsewhereCount: 0 };
@@ -602,8 +627,7 @@ class DraftKeeper {
     let unadoptableCount = 0;
     for (const free of drafts.filter((free) => !isOwn(free))) {
       const sessionPath = free.draft.sessionPath;
-      const isResumable =
-        sessionPath !== null && (await fileExists(sessionPath));
+      const isResumable = sessionPath !== null && (await fileExists(sessionPath));
       if (!isResumable && free.draft.workingDir === this.session.workingDir) {
         adoptable.push(free);
       } else {
@@ -612,10 +636,9 @@ class DraftKeeper {
     }
     // An editor that holds this session's draft, or other text, would
     // decline any other draft.
-    const adoptTaking: DraftTaking =
-      ownTaking.outcome === null
-        ? await this.takeNewest(adoptable)
-        : { outcome: null, remainingCount: adoptable.length };
+    const adoptTaking: DraftTaking = ownTaking.outcome === null
+      ? await this.takeNewest(adoptable)
+      : { outcome: null, remainingCount: adoptable.length };
     return {
       hereCount: ownTaking.remainingCount,
       elsewhereCount: unadoptableCount + adoptTaking.remainingCount,
@@ -633,8 +656,8 @@ class DraftKeeper {
     const isShown = (free: FreeDraft) => free.draft.text === shownText;
     const ordered = [...drafts].sort(
       (left, right) =>
-        Number(isShown(right)) - Number(isShown(left)) ||
-        right.draft.savedAtMs - left.draft.savedAtMs,
+        Number(isShown(right)) - Number(isShown(left))
+        || right.draft.savedAtMs - left.draft.savedAtMs,
     );
     let goneCount = 0;
     for (const free of ordered) {
@@ -672,18 +695,26 @@ class DraftKeeper {
     // An empty draft would leave the editor empty and look not taken.
     assert(source.draft.text.length > 0);
     const outcome = await this.enqueue(async (): Promise<DraftTakeOutcome> => {
-      if (this.isClosed) return "declined";
+      if (this.isClosed) {
+        return "declined";
+      }
       const text = source.draft.text;
       const isShown = this.editor.text() === text;
-      if (!isShown && this.editor.text().length > 0) return "declined";
-      if (!isShown) this.editor.setText(text);
+      if (!isShown && this.editor.text().length > 0) {
+        return "declined";
+      }
+      if (!isShown) {
+        this.editor.setText(text);
+      }
       try {
         await renameDurably(this.path, source.path);
       } catch (error) {
         // The draft stayed where it was, so the editor gives its copy
         // back, unless it was edited during the rename. An edited copy
         // is a new draft, which this pi's saves keep.
-        if (!isShown && this.editor.text() === text) this.editor.setText("");
+        if (!isShown && this.editor.text() === text) {
+          this.editor.setText("");
+        }
         if (errorCode(error) === "ENOENT") {
           // Another pi took it first.
           return "gone";
@@ -706,22 +737,23 @@ class DraftKeeper {
   private async save(): Promise<void> {
     await this.enqueue(async () => {
       const text = this.editor.text();
-      if (text === this.savedText) return;
-      if (text.length === 0) {
-        await deleteIfExists(this.path);
-      } else if (Buffer.byteLength(text, "utf8") > DRAFT_BYTES_MAX) {
-        throw new Error("prompt too large to keep as a draft");
-      } else {
-        const draft: Draft = {
-          sessionId: this.session.id,
-          sessionPath: this.session.path,
-          workingDir: this.session.workingDir,
-          text,
-          savedAtMs: Date.now(),
-        };
-        await writeDraft(draft, this.path);
+      if (text !== this.savedText) {
+        if (text.length === 0) {
+          await deleteIfExists(this.path);
+        } else if (Buffer.byteLength(text, "utf8") <= DRAFT_BYTES_MAX) {
+          const draft: Draft = {
+            sessionId: this.session.id,
+            sessionPath: this.session.path,
+            workingDir: this.session.workingDir,
+            text,
+            savedAtMs: Date.now(),
+          };
+          await writeDraft(draft, this.path);
+        } else {
+          throw new Error("prompt too large to keep as a draft");
+        }
+        this.savedText = text;
       }
-      this.savedText = text;
     });
   }
 
@@ -749,11 +781,19 @@ class DraftKeeper {
     // command such as `/resume`, which emptied the editor when it was
     // submitted without passing through the `input` event.
     await this.save();
-    if (this.server !== null) await closeServer(this.server);
+    if (this.server !== null) {
+      await closeServer(this.server);
+    }
   }
 }
 
-export default function (pi: ExtensionAPI) {
+/**
+ * Keeps this session's draft from its start to its shutdown: opens a
+ * draft keeper and restores a draft when the session starts, deletes
+ * the draft when a prompt is sent, and saves and frees it when the
+ * session shuts down.
+ */
+export default function(pi: ExtensionAPI) {
   /**
    * This copy's draft keeper, as `session_start` opens it, or `null`
    * before then, outside the TUI, or when opening failed. The other
@@ -768,10 +808,11 @@ export default function (pi: ExtensionAPI) {
     assert(opening === null);
     assert(!isShutDown);
     // Raw terminal input reaches extensions only in the TUI.
-    if (ctx.mode !== "tui") return;
+    if (ctx.mode !== "tui") {
+      return;
+    }
 
-    const notify: Notify = (message, level) =>
-      ctx.ui.notify(`${EXTENSION_NAME}: ${message}`, level);
+    const notify: Notify = (message, level) => ctx.ui.notify(`${EXTENSION_NAME}: ${message}`, level);
     const editor: PromptEditor = {
       text: () => ctx.ui.getEditorText(),
       setText: (text) => ctx.ui.setEditorText(text),
@@ -783,8 +824,7 @@ export default function (pi: ExtensionAPI) {
     const sessionPath = ctx.sessionManager.getSessionFile();
     const session: Session = {
       id: SessionIdValidator.Check(sessionId) ? sessionId : null,
-      path:
-        sessionPath !== undefined && sessionPath !== "" ? sessionPath : null,
+      path: sessionPath !== undefined && sessionPath !== "" ? sessionPath : null,
       workingDir: ctx.cwd,
     };
 
@@ -793,35 +833,40 @@ export default function (pi: ExtensionAPI) {
       return null;
     });
     const keeper = await opening;
-    if (keeper === null) return;
+    if (keeper !== null) {
+      // Keys are saved from here on, before any draft is read. The
+      // handler runs before the editor applies the key, so the text is
+      // read once typing pauses. pi removes the handler itself when it
+      // replaces this copy of the extension.
+      ctx.ui.onTerminalInput(() => {
+        keeper.scheduleSave();
+        return undefined;
+      });
 
-    // Keys are saved from here on, before any draft is read. The
-    // handler runs before the editor applies the key, so the text is
-    // read once typing pauses. pi removes the handler itself when it
-    // replaces this copy of the extension.
-    ctx.ui.onTerminalInput(() => {
-      keeper.scheduleSave();
-      return undefined;
-    });
-
-    // A restored draft shows itself in the editor, so the only notice
-    // counts the drafts left behind, which the user can ask pi about.
-    try {
-      const left = await keeper.restore(event.reason === "startup");
-      const notice = describeDraftsLeft(left);
-      if (notice !== null && !isShutDown) notify(notice, "info");
-    } catch (error) {
-      // The draft is still kept, even though none was restored.
-      notify(errorMessage(error), "warning");
+      // A restored draft shows itself in the editor, so the only notice
+      // counts the drafts left behind, which the user can ask pi about.
+      try {
+        const left = await keeper.restore(event.reason === "startup");
+        const notice = describeDraftsLeft(left);
+        if (notice !== null && !isShutDown) {
+          notify(notice, "info");
+        }
+      } catch (error) {
+        // The draft is still kept, even though none was restored.
+        notify(errorMessage(error), "warning");
+      }
     }
   });
 
   pi.on("input", async (event) => {
     // pi replaces this copy of the extension after shutting it down.
     assert(!isShutDown);
-    if (event.source !== "interactive") return;
-    const keeper = await opening;
-    if (keeper !== null) await keeper.discard();
+    if (event.source === "interactive") {
+      const keeper = await opening;
+      if (keeper !== null) {
+        await keeper.discard();
+      }
+    }
   });
 
   pi.on("session_shutdown", async () => {
@@ -829,6 +874,8 @@ export default function (pi: ExtensionAPI) {
     assert(!isShutDown);
     isShutDown = true;
     const keeper = await opening;
-    if (keeper !== null) await keeper.close();
+    if (keeper !== null) {
+      await keeper.close();
+    }
   });
 }
