@@ -9,7 +9,7 @@
 {
   "centered_layout": {
     "right_padding": 0.35,
-    "left_padding": 0.35
+    "left_padding": 0.35,
   },
   "buffer_font_family": ".SF NS Mono",
   "vim_mode": true,
@@ -19,5 +19,11 @@
     "mode": "system",
     "light": "Alabaster BG",
     "dark": "Alabaster Dark",
+  },
+  "formatter": {
+    "external": {
+      "command": "dprint",
+      "arguments": ["fmt", "--stdin", "{buffer_path}"],
+    },
   },
 }
