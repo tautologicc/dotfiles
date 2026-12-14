@@ -9,6 +9,7 @@ link .config/gh
 link .config/gram
 link .direnvrc
 link .gitconfig
+link .npmrc
 link .pi
 link .ssh
 link .zshrc
