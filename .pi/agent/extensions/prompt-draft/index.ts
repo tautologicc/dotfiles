@@ -531,6 +531,10 @@ function queue(onError: (error: unknown) => void): Enqueue {
  * a later one nor bring back a draft that a submission deleted.
  */
 class DraftKeeper {
+  private readonly ownerId: string;
+  private readonly server: Server | null;
+  private readonly session: Session;
+  private readonly editor: PromptEditor;
   private readonly path: string;
   private readonly enqueue: Enqueue;
   /**
@@ -546,13 +550,17 @@ class DraftKeeper {
   private isClosed = false;
 
   private constructor(
-    private readonly ownerId: string,
+    ownerId: string,
     /** The owner server, or `null` when listening failed. */
-    private readonly server: Server | null,
-    private readonly session: Session,
-    private readonly editor: PromptEditor,
+    server: Server | null,
+    session: Session,
+    editor: PromptEditor,
     notify: Notify,
   ) {
+    this.ownerId = ownerId;
+    this.server = server;
+    this.session = session;
+    this.editor = editor;
     this.path = draftPath(ownerId);
     this.enqueue = queue((error) => notify(errorMessage(error), "warning"));
     // The first run, before any key, finds no save pending.
