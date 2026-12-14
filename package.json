@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "dprint fmt && tsc && node --test"
+    "test": "dprint fmt && tsc && node --test",
+    "test:watch": "node --test --watch"
   },
   "devDependencies": {
     "@types/node": "26.6.12",
