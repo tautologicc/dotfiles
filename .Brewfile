@@ -5,6 +5,7 @@ brew "openssh"
 brew "pi-coding-agent"
 brew "ripgrep"
 brew "tree"
+brew "zellij"
 
 cask "claude"
 cask "crossover"
