@@ -14,3 +14,5 @@ cask "gram"
 cask "keymapp"
 cask "linearmouse"
 cask "mp3tag"
+
+mas "The Unarchiver", id: 425424353
