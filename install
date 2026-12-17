@@ -9,6 +9,7 @@ link .config/direnv
 link .config/dprint
 link .config/gh
 link .config/gram
+link .config/linearmouse
 link .direnvrc
 link .gitconfig
 link .local/bin

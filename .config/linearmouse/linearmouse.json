@@ -1,0 +1,32 @@
+{
+  "$schema" : "https:\/\/schema.linearmouse.app\/0.13.0",
+  "schemes" : [
+    {
+      "buttons" : {
+        "autoScroll" : {
+          "enabled" : false,
+          "mode" : "toggle",
+          "trigger" : {
+            "button" : 2
+          }
+        },
+        "universalBackForward" : false
+      },
+      "if" : {
+        "device" : {
+          "category" : "mouse",
+          "productID" : "0x1977",
+          "productName" : "Voyager",
+          "serialNumber" : "rXMg9\/KrRJ7X",
+          "vendorID" : "0x3297"
+        }
+      },
+      "pointer" : {
+        "acceleration" : 0.6,
+        "disableAcceleration" : true,
+        "focusFollowsMouse" : false,
+        "speed" : "unset"
+      }
+    }
+  ]
+}
