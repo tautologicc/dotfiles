@@ -1,7 +1,9 @@
 #!/bin/sh -eu
 
-link() { ln -sfn "$PWD/$*" "$HOME/$*"; }
+# https://specifications.freedesktop.org/basedir/latest/
+mkdir -p ~/.cache ~/.config ~/.local/share ~/.local/state
 
+link() { ln -sfn "$PWD/$*" "$HOME/$*"; }
 link .Brewfile
 link .config/direnv
 link .config/dprint
@@ -9,6 +11,7 @@ link .config/gh
 link .config/gram
 link .direnvrc
 link .gitconfig
+link .local/bin
 link .npmrc
 link .pi
 link .ssh
