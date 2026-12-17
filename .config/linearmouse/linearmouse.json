@@ -22,7 +22,7 @@
         }
       },
       "pointer" : {
-        "acceleration" : 1,
+        "acceleration" : 0.85,
         "disableAcceleration" : true,
         "focusFollowsMouse" : false,
         "speed" : "unset"
